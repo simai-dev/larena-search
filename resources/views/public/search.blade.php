@@ -17,10 +17,10 @@
         <input id="search-query" name="q" type="search" value="{{ $term }}" maxlength="200" required>
         <label for="search-locale">{{ __('larena-search::public.locale') }}</label>
         <select id="search-locale" name="locale">@foreach($locales as $choice)<option value="{{ $choice }}" @selected($locale === $choice)>{{ strtoupper($choice) }}</option>@endforeach</select>
-        @if($areas !== [])
+        @if(($areas ?? []) !== [])
         <label for="search-area">{{ __('larena-search::public.area') }}</label>
-        <select id="search-area" name="area"><option value="">{{ __('larena-search::public.all_areas') }}</option>@foreach($areas as $choice)<option value="{{ $choice['area'] }}" @selected($area === $choice['area'])>{{ $choice['title'] }}</option>@endforeach</select>
-        @elseif($area !== null)
+        <select id="search-area" name="area"><option value="">{{ __('larena-search::public.all_areas') }}</option>@foreach(($areas ?? []) as $choice)<option value="{{ $choice['area'] }}" @selected(($area ?? null) === $choice['area'])>{{ $choice['title'] }}</option>@endforeach</select>
+        @elseif(($area ?? null) !== null)
         <input type="hidden" name="area" value="{{ $area }}">
         @endif
         <button type="submit" class="sf-button">{{ __('larena-search::public.submit') }}</button>
@@ -34,8 +34,8 @@
             <h2>{{ __('larena-search::public.results') }}</h2>
             <ol>@foreach($hits as $hit)<li><article><p>{{ $hit['area'] ?? $hit['provider'] }}</p><h3><a href="{{ $hit['locator'] }}">{{ $hit['title'] }}</a></h3><p>{!! $hit['snippet'] !!}</p></article></li>@endforeach</ol>
             <nav aria-label="{{ __('larena-search::public.pagination') }}">
-                @if($page > 1)<a rel="prev" href="{{ route('larena.search.public', array_filter(['q' => $term, 'locale' => $locale, 'area' => $area, 'page' => $page - 1], static fn ($value): bool => $value !== null)) }}">{{ __('larena-search::public.previous') }}</a>@endif
-                @if($result?->hasNext)<a rel="next" href="{{ route('larena.search.public', array_filter(['q' => $term, 'locale' => $locale, 'area' => $area, 'page' => $page + 1, 'after' => $result->nextCursor], static fn ($value): bool => $value !== null)) }}">{{ __('larena-search::public.next') }}</a>@endif
+                @if($page > 1)<a rel="prev" href="{{ route('larena.search.public', array_filter(['q' => $term, 'locale' => $locale, 'area' => $area ?? null, 'page' => $page - 1], static fn ($value): bool => $value !== null)) }}">{{ __('larena-search::public.previous') }}</a>@endif
+                @if($result?->hasNext)<a rel="next" href="{{ route('larena.search.public', array_filter(['q' => $term, 'locale' => $locale, 'area' => $area ?? null, 'page' => $page + 1, 'after' => $result->nextCursor], static fn ($value): bool => $value !== null)) }}">{{ __('larena-search::public.next') }}</a>@endif
             </nav>
         @endif
     </section>
