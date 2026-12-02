@@ -9,8 +9,11 @@ use Larena\Search\Contracts\SearchHit;
 
 final class PublicSearchPresenter
 {
-    /** @return array{title:string,locator:string,snippet:HtmlString,provider:string} */
-    public function hit(SearchHit $hit, string $term): array
+    /**
+     * @param list<array{area: string, title: string}> $areas the documentations the hit may be from
+     * @return array{title:string,locator:string,snippet:HtmlString,provider:string,area:?string}
+     */
+    public function hit(SearchHit $hit, string $term, array $areas = []): array
     {
         return [
             'title' => $hit->title,
@@ -21,7 +24,28 @@ final class PublicSearchPresenter
                 'content.published_items' => 'Content',
                 default => 'Larena',
             },
+            'area' => self::areaOf($hit->locator, $areas),
         ];
+    }
+
+    /**
+     * The documentation a locator is in: the title of the longest area it starts with, or null.
+     *
+     * @param list<array{area: string, title: string}> $areas
+     */
+    public static function areaOf(string $locator, array $areas): ?string
+    {
+        $best = null;
+        $length = 0;
+        foreach ($areas as $area) {
+            $prefix = $area['area'];
+            if ($prefix !== '' && strlen($prefix) > $length && (str_starts_with($locator, $prefix) || $locator === rtrim($prefix, '/'))) {
+                $best = $area['title'];
+                $length = strlen($prefix);
+            }
+        }
+
+        return $best === '' ? null : $best;
     }
 
     private function highlight(string $text, string $term): string

@@ -49,6 +49,45 @@ try {
             locale: 'en', accessScope: 'public', searchableText: 'bounded pagination',
         ));
     }
+    // Docara on Larena «Э2»: a documentation searches its own address subtree, a reader only the scopes they read.
+    foreach ([
+        ['page:fw-1', '/framework/start', 'public'],
+        ['page:fw-2', '/framework/inside/kitchen', 'space:inside'],
+        ['page:pt-1', '/partners/prices', 'space:partners'],
+        ['page:fwx-1', '/frameworks-other/start', 'public'],
+        ['page:pct-1', '/100%_docs/start', 'public'],
+    ] as [$ref, $locator, $scope]) {
+        $index->upsert(new SearchProjection(
+            providerId: 'storage.site_pages', sourceRef: $ref, sourceRevision: 1, title: 'Area ' . $ref,
+            locator: $locator, locale: 'en', accessScope: $scope, searchableText: 'subtree needle',
+        ));
+    }
+    $found = static function (SearchQuery $query) use ($index): array {
+        $locators = array_map(static fn ($hit): string => $hit->locator, $index->queryPage($query)->hits);
+        sort($locators);
+
+        return $locators;
+    };
+    search_index_assert($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public'])) === ['/100%_docs/start', '/framework/start', '/frameworks-other/start'], 'A guest finds only the public documents.');
+    search_index_assert(count($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public', 'space:inside', 'space:partners']))) === 5, 'A reader of both spaces finds them all.');
+    search_index_assert($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public', 'space:inside', 'space:partners'], area: '/framework/')) === ['/framework/inside/kitchen', '/framework/start'], 'An area keeps to its subtree, not to a sibling with the same start.');
+    search_index_assert($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public'], area: '/framework/')) === ['/framework/start'], 'An area never widens the scopes.');
+    search_index_assert($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public'], area: '/100%_docs/')) === ['/100%_docs/start'], 'An area matches its characters literally.');
+    search_index_assert(count($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public'], area: '/'))) === 3, 'The root area is the whole site.');
+    foreach (['framework/', '//evil/', "/a\nb", '/a b', '/a?x=1'] as $badArea) {
+        $refused = false;
+        try {
+            new SearchQuery('subtree needle', area: $badArea);
+        } catch (InvalidArgumentException $exception) {
+            $refused = $exception->getMessage() === 'search_query_area_invalid';
+        }
+        search_index_assert($refused, 'An area that is not an address subtree is refused: ' . $badArea);
+    }
+    search_index_assert(count((new SearchQuery('x', accessScopes: array_map(static fn (int $n): string => 'space:' . $n, range(1, SearchQuery::MAX_ACCESS_SCOPES))))->accessScopes) === SearchQuery::MAX_ACCESS_SCOPES, 'A reader of many spaces is one query.');
+    foreach (['page:fw-1', 'page:fw-2', 'page:pt-1', 'page:fwx-1', 'page:pct-1'] as $ref) {
+        $index->remove('storage.site_pages', $ref, 2);
+    }
+
     $firstPage = $index->queryPage(new SearchQuery('bounded pagination', locale: 'en', limit: 2));
     $secondPage = $index->queryPage(new SearchQuery('bounded pagination', locale: 'en', limit: 2, offset: 2));
     search_index_assert(count($firstPage->hits) === 2 && $firstPage->hasNext, 'First bounded page must expose a deterministic next-page signal.');

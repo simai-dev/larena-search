@@ -298,7 +298,7 @@ final readonly class DatabaseSearchIndex
         return $matched >= self::MIN_WALK_SHARE * $window && $wanted * $window / $matched <= self::MAX_WALK ? self::WALK : self::INDEX;
     }
 
-    /** The documents the query may see: its access scopes, provider and locale, exactly. */
+    /** The documents the query may see: its access scopes, provider, locale and address subtree, exactly. */
     private function visible(SearchQuery $query): Builder
     {
         $builder = $this->database->table(self::DOCUMENTS . ' as d')
@@ -308,6 +308,10 @@ final readonly class DatabaseSearchIndex
         }
         if ($query->locale !== null) {
             $builder->where('d.locale', $query->locale);
+        }
+        if ($query->area !== null && $query->area !== '/') {
+            $pattern = str_replace([SearchText::ESCAPE, '%', '_'], [SearchText::ESCAPE . SearchText::ESCAPE, SearchText::ESCAPE . '%', SearchText::ESCAPE . '_'], $query->area) . '%';
+            $builder->whereRaw('d.locator' . ($this->mysql() ? ' COLLATE utf8mb4_bin' : '') . " LIKE ? ESCAPE '" . SearchText::ESCAPE . "'", [$pattern]);
         }
 
         return $builder;
