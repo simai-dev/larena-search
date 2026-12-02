@@ -23,7 +23,14 @@ $html = (string) $presented['snippet'];
 public_search_assert(!str_contains($html, '<script>') && str_contains($html, '&lt;script&gt;'), 'Snippet executable markup must be escaped.');
 public_search_assert(str_contains($html, '<mark>needle</mark>'), 'Matched text must be highlighted after escaping.');
 $publicShape = json_decode(json_encode($presented, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
-public_search_assert(is_array($publicShape) && array_keys($publicShape) === ['title', 'locator', 'snippet', 'provider'], 'Presenter must not expose internal identifiers or payload.');
+public_search_assert(is_array($publicShape) && array_keys($publicShape) === ['title', 'locator', 'snippet', 'provider', 'area'], 'Presenter must not expose internal identifiers or payload.');
+
+$areas = [['area' => '/framework/', 'title' => 'Framework'], ['area' => '/framework/inside/', 'title' => 'Inside'], ['area' => '/partners/', 'title' => 'Partners']];
+public_search_assert(PublicSearchPresenter::areaOf('/framework/start', $areas) === 'Framework', 'A hit is labelled with its documentation.');
+public_search_assert(PublicSearchPresenter::areaOf('/framework/inside/a', $areas) === 'Inside', 'The deepest documentation wins.');
+public_search_assert(PublicSearchPresenter::areaOf('/framework', $areas) === 'Framework', 'A documentation\'s own root is in it.');
+public_search_assert(PublicSearchPresenter::areaOf('/frameworks/x', $areas) === null && PublicSearchPresenter::areaOf('/x', []) === null, 'A hit outside every documentation has no label.');
+public_search_assert(str_contains($view = (string) file_get_contents(dirname(__DIR__, 2) . '/resources/views/public/search.blade.php'), 'name="area"'), 'The page keeps its documentation filter.');
 
 $assets = (new PublicSearchAssets())->all();
 public_search_assert(count($assets) >= 4, 'Public Search must activate the pinned Simai Framework runtime pair.');

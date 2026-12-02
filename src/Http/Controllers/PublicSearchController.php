@@ -7,9 +7,12 @@ namespace Larena\Search\Http\Controllers;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\View\Factory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use InvalidArgumentException;
+use Larena\Search\Contracts\PublicSearchAccess;
+use Larena\Search\Contracts\PublicSearchAreas;
 use Larena\Search\Contracts\PublicSearchScope;
 use Larena\Search\Contracts\SearchCursor;
 use Larena\Search\Contracts\SearchQuery;
@@ -28,6 +31,8 @@ final readonly class PublicSearchController
         private Config $config,
         private Translator $translator,
         private ?PublicSearchScope $scopes = null,
+        private ?PublicSearchAccess $access = null,
+        private ?PublicSearchAreas $areas = null,
     ) {
     }
 
@@ -43,7 +48,16 @@ final readonly class PublicSearchController
             'page' => ['nullable', 'integer', 'min:1', 'max:' . (int) $this->config->get('larena-search.public.maximum_page', 500)],
             // The next page's position (SearchCursor): the page starts after it instead of at an offset.
             'after' => ['nullable', 'string', 'max:' . SearchCursor::MAX_ENCODED_LENGTH, 'regex:/^[A-Za-z0-9_-]+$/'],
+            // The documentation to search in, by its address subtree: its own search window, or the landing's filter.
+            'area' => ['nullable', 'string', 'max:512', static function (string $attribute, mixed $value, \Closure $fail): void {
+                if (!is_string($value) || !SearchQuery::isArea($value)) {
+                    $fail('search_query_area_invalid');
+                }
+            }],
+            'format' => ['nullable', 'string', 'in:html,json'],
         ]);
+        $area = isset($validated['area']) && $validated['area'] !== '' ? (string) $validated['area'] : null;
+        $areas = $this->areas?->areas($request) ?? [];
         $term = trim((string) ($validated['q'] ?? ''));
         $locale = (string) ($validated['locale'] ?? $defaultLocale);
         $this->translator->setLocale($locale);
@@ -55,8 +69,13 @@ final readonly class PublicSearchController
 
         if ($term !== '') {
             try {
-                $result = $this->index->queryPage($this->query($this->scopes?->accessScope($request) ?? 'public', $term, $locale, $perPage, $page, $validated['after'] ?? null));
-                $hits = array_map(fn ($hit): array => $this->presenter->hit($hit, $term), $result->hits);
+                $scopes = $this->access?->scopes($request) ?? [$this->scopes?->accessScope($request) ?? 'public'];
+                $scopes = array_slice(array_values(array_unique(array_filter($scopes, static fn (string $scope): bool => $scope !== ''))), 0, SearchQuery::MAX_ACCESS_SCOPES);
+                if ($scopes !== []) {
+                    $result = $this->index->queryPage($this->query($scopes, $term, $locale, $perPage, $page, $validated['after'] ?? null, $area));
+                    $found = $this->access?->admit($request, $result->hits) ?? $result->hits;
+                    $hits = array_map(fn ($hit): array => $this->presenter->hit($hit, $term, $areas), $found);
+                }
                 if ($hits === []) {
                     $state = 'no_results';
                 }
@@ -65,22 +84,38 @@ final readonly class PublicSearchController
             }
         }
 
-        $assets = $this->assets->all();
-        $response = $this->views->make('larena-search::public.search', compact('term', 'locale', 'locales', 'page', 'result', 'hits', 'state', 'assets'));
+        // What a reader finds depends on who they are: no shared cache may keep it.
+        $headers = ['Cache-Control' => 'private, no-store'];
+        if (($validated['format'] ?? null) === 'json' || $request->wantsJson()) {
+            return new JsonResponse([
+                'state' => $state,
+                'term' => $term,
+                'locale' => $locale,
+                'area' => $area,
+                'page' => $page,
+                'next' => $result?->hasNext === true ? $result->nextCursor : null,
+                'hits' => array_map(static fn (array $hit): array => [...$hit, 'snippet' => (string) $hit['snippet']], $hits),
+            ], $state === 'error' ? 503 : 200, $headers);
+        }
 
-        return $state === 'error' ? new Response($response->render(), 503) : $response;
+        $assets = $this->assets->all();
+        $response = $this->views->make('larena-search::public.search', compact('term', 'locale', 'locales', 'page', 'result', 'hits', 'state', 'assets', 'area', 'areas'));
+
+        return new Response($response->render(), $state === 'error' ? 503 : 200, $headers);
     }
 
     /** The query of a page; a cursor that does not decode is ignored and the page read by its number. */
-    private function query(string $scope, string $term, string $locale, int $perPage, int $page, mixed $after): SearchQuery
+    /** @param list<string> $scopes */
+    private function query(array $scopes, string $term, string $locale, int $perPage, int $page, mixed $after, ?string $area): SearchQuery
     {
         $query = static fn (?string $cursor): SearchQuery => new SearchQuery(
             term: $term,
             locale: $locale,
-            accessScopes: [$scope],
+            accessScopes: $scopes,
             limit: $perPage,
             offset: ($page - 1) * $perPage,
             after: $cursor,
+            area: $area,
         );
         if (is_string($after) && $after !== '' && $page > 1) {
             try {
