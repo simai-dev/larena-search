@@ -96,6 +96,14 @@ try {
     public_search_render_assert(str_contains($inShell, '<header data-test-header><nav>Меню сайта</nav></header><main data-test-main>'), 'In the site\'s template the results stand under its header and menu.');
     public_search_render_assert(substr_count($inShell, '<main') === 1 && str_contains($inShell, 'Первая <mark>статья</mark>'), 'The template\'s main holds the results; the page adds no main of its own.');
     public_search_render_assert(str_contains($inShell, '<link rel="icon" href="/favicon.svg">') && str_contains($inShell, 'data-larena-asset-key="simai.framework.core.css"'), 'The site\'s icon and the Framework runtime stay.');
+
+    // In the site's template with the site's own assets, the page loads those, as the site's pages do, not its own runtime.
+    $siteAssets = new HtmlString('<script>window.sfPath="/larena/assets/sf/b/ui/";</script><link rel="stylesheet" href="/larena/assets/sf/b/core.css"><link rel="stylesheet" href="/larena/assets/sf/b/ui/component/menu/css/menu.min.css"><script defer src="/larena/assets/sf/b/core.js"></script>');
+    $withAssets = $views->make('larena-search::public.search', [...$data, 'main' => $main, 'shell' => ['view' => 'test-shell::site', 'areas' => ['header' => new HtmlString('<nav>Меню сайта</nav>')], 'favicon' => null, 'assets' => $siteAssets]])->render();
+    public_search_render_assert(str_contains($withAssets, '<script>window.sfPath="/larena/assets/sf/b/ui/";</script>'), 'The site\'s boot settings come first, as on its pages.');
+    public_search_render_assert(str_contains($withAssets, '<link rel="stylesheet" href="/larena/assets/sf/b/core.css">') && str_contains($withAssets, '<link rel="stylesheet" href="/larena/assets/sf/b/ui/component/menu/css/menu.min.css">') && str_contains($withAssets, '<script defer src="/larena/assets/sf/b/core.js"></script>'), 'The page loads every sheet and script the site\'s pages load.');
+    public_search_render_assert(!str_contains($withAssets, 'data-larena-asset-key="simai.framework.core.css"'), 'With the site\'s assets the page does not load its own runtime a second time.');
+    public_search_render_assert(str_contains($withAssets, '<header data-test-header><nav>Меню сайта</nav></header>'), 'The site\'s header stands above the results.');
 } finally {
     (new Filesystem())->deleteDirectory($work);
     Container::setInstance(null);
