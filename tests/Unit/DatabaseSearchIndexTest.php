@@ -74,6 +74,14 @@ try {
     search_index_assert($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public'], area: '/framework/')) === ['/framework/start'], 'An area never widens the scopes.');
     search_index_assert($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public'], area: '/100%_docs/')) === ['/100%_docs/start'], 'An area matches its characters literally.');
     search_index_assert(count($found(new SearchQuery('subtree needle', locale: 'en', accessScopes: ['public'], area: '/'))) === 3, 'The root area is the whole site.');
+    // R3: a documentation is named by its own root page, as the reader reads it (locale and scopes).
+    $index->upsert(new SearchProjection(providerId: 'storage.site_pages', sourceRef: 'page:fw-root', sourceRevision: 1, title: 'Framework guide', locator: '/framework', locale: 'en', accessScope: 'public', searchableText: 'root'));
+    $index->upsert(new SearchProjection(providerId: 'storage.site_pages', sourceRef: 'page:fw-root-ru', sourceRevision: 1, title: 'Руководство', locator: '/framework', locale: 'ru', accessScope: 'public', searchableText: 'root'));
+    $index->upsert(new SearchProjection(providerId: 'storage.site_pages', sourceRef: 'page:pt-root', sourceRevision: 1, title: 'Partners hub', locator: '/partners', locale: 'en', accessScope: 'space:partners', searchableText: 'root'));
+    search_index_assert($index->titlesAt(['/framework', '/framework/', '/partners', '/partners/'], 'en', ['public']) === ['/framework' => 'Framework guide'], 'A root page is named only in the reader\'s scopes.');
+    search_index_assert($index->titlesAt(['/framework', '/partners'], 'en', ['public', 'space:partners']) === ['/framework' => 'Framework guide', '/partners' => 'Partners hub'], 'A reader of the space reads its name.');
+    search_index_assert($index->titlesAt(['/framework'], 'ru', ['public']) === ['/framework' => 'Руководство'], 'A root page is named in the reader\'s locale.');
+    search_index_assert($index->titlesAt([], 'en', ['public']) === [] && $index->titlesAt(['/framework'], 'en', []) === [], 'No address or no scope names nothing.');
     foreach (['framework/', '//evil/', "/a\nb", '/a b', '/a?x=1'] as $badArea) {
         $refused = false;
         try {
