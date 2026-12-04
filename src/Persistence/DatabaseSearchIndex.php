@@ -213,6 +213,45 @@ final readonly class DatabaseSearchIndex
     }
 
     /**
+     * The titles of the documents at some addresses, in a locale and within access scopes (what a reader may see): a
+     * documentation is named by its own root page as the reader reads it. An address with no document is left out; of
+     * several documents at one address the first indexed names it.
+     *
+     * @param list<string> $locators
+     * @param list<string> $accessScopes
+     * @return array<string, string> locator => title
+     */
+    public function titlesAt(array $locators, string $locale, array $accessScopes): array
+    {
+        $locators = array_values(array_unique(array_filter($locators, static fn (string $locator): bool => $locator !== '')));
+        $accessScopes = array_values(array_unique(array_filter($accessScopes, static fn (string $scope): bool => $scope !== '')));
+        if ($locators === [] || $accessScopes === []) {
+            return [];
+        }
+        try {
+            $titles = [];
+            foreach (array_chunk($locators, 200) as $chunk) {
+                $rows = $this->database->table(self::DOCUMENTS)
+                    ->whereIn('access_scope', $accessScopes)
+                    ->where('locale', $locale)
+                    ->whereIn('locator', $chunk)
+                    ->orderBy('id')
+                    ->get(['locator', 'title']);
+                foreach ($rows as $row) {
+                    $title = trim((string) $row->title);
+                    if ($title !== '' && !isset($titles[(string) $row->locator])) {
+                        $titles[(string) $row->locator] = $title;
+                    }
+                }
+            }
+
+            return $titles;
+        } catch (Throwable $exception) {
+            throw SearchPersistenceFailed::from($exception);
+        }
+    }
+
+    /**
      * The sort keys of the matched documents of a page, in order, with one more
      * than the limit when there is more.
      *

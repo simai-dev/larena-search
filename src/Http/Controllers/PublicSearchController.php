@@ -10,10 +10,13 @@ use Illuminate\Contracts\View\Factory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
+use Throwable;
 use Larena\Search\Contracts\PublicSearchAccess;
 use Larena\Search\Contracts\PublicSearchAreas;
 use Larena\Search\Contracts\PublicSearchScope;
+use Larena\Search\Contracts\PublicSearchShell;
 use Larena\Search\Contracts\SearchCursor;
 use Larena\Search\Contracts\SearchQuery;
 use Larena\Search\Exceptions\SearchPersistenceFailed;
@@ -33,6 +36,7 @@ final readonly class PublicSearchController
         private ?PublicSearchScope $scopes = null,
         private ?PublicSearchAccess $access = null,
         private ?PublicSearchAreas $areas = null,
+        private ?PublicSearchShell $shell = null,
     ) {
     }
 
@@ -67,10 +71,19 @@ final readonly class PublicSearchController
         $result = null;
         $hits = [];
 
+        $scopes = $this->access?->scopes($request) ?? [$this->scopes?->accessScope($request) ?? 'public'];
+        $scopes = array_slice(array_values(array_unique(array_filter($scopes, static fn (string $scope): bool => $scope !== ''))), 0, SearchQuery::MAX_ACCESS_SCOPES);
+        // Each documentation by its own root page's title as the reader reads it (R3: never a system key); only the
+        // documentations already offered to the reader, read under the reader's scopes.
+        if ($areas !== [] && $scopes !== []) {
+            try {
+                $areas = PublicSearchPresenter::named($areas, $this->index->titlesAt(PublicSearchPresenter::rootsOf($areas), $locale, $scopes));
+            } catch (SearchPersistenceFailed) {
+            }
+        }
+
         if ($term !== '') {
             try {
-                $scopes = $this->access?->scopes($request) ?? [$this->scopes?->accessScope($request) ?? 'public'];
-                $scopes = array_slice(array_values(array_unique(array_filter($scopes, static fn (string $scope): bool => $scope !== ''))), 0, SearchQuery::MAX_ACCESS_SCOPES);
                 if ($scopes !== []) {
                     $result = $this->index->queryPage($this->query($scopes, $term, $locale, $perPage, $page, $validated['after'] ?? null, $area));
                     $found = $this->access?->admit($request, $result->hits) ?? $result->hits;
@@ -98,8 +111,15 @@ final readonly class PublicSearchController
             ], $state === 'error' ? 503 : 200, $headers);
         }
 
+        // The results in the site's template, where a documentation's article stands, when the application gives one.
+        try {
+            $shell = $this->shell?->around($request, $locale);
+        } catch (Throwable) {
+            $shell = null;
+        }
         $assets = $this->assets->all();
-        $response = $this->views->make('larena-search::public.search', compact('term', 'locale', 'locales', 'page', 'result', 'hits', 'state', 'assets', 'area', 'areas'));
+        $main = new HtmlString($this->views->make('larena-search::public.results', compact('term', 'locale', 'locales', 'page', 'result', 'hits', 'state', 'area', 'areas'))->render());
+        $response = $this->views->make('larena-search::public.search', compact('term', 'locale', 'locales', 'page', 'result', 'hits', 'state', 'assets', 'area', 'areas', 'main', 'shell'));
 
         return new Response($response->render(), $state === 'error' ? 503 : 200, $headers);
     }

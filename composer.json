@@ -79,6 +79,7 @@
             "php -d zend.assertions=1 -d assert.exception=1 tests/Unit/SearchLaravelPackageContractTest.php",
             "php -d zend.assertions=1 -d assert.exception=1 tests/Unit/SearchWithoutAdminTest.php"
             ,"php -d zend.assertions=1 -d assert.exception=1 tests/Unit/PublicSearchPresentationTest.php"
+            ,"php -d zend.assertions=1 -d assert.exception=1 tests/Unit/PublicSearchPageRenderTest.php"
             ,"php -d zend.assertions=1 -d assert.exception=1 tests/Unit/SearchQueueResumeIntegrationTest.php"
         ],
         "test:unit": [
