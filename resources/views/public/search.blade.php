@@ -9,7 +9,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,follow">
-    <title>{{ __('larena-search::public.title') }}</title>
+    {{-- The tab names the site the search is on (T-044): the application's name of it, else only «Поиск». --}}
+    <title>{{ is_string($shell['site'] ?? null) && trim($shell['site']) !== '' ? __('larena-search::public.title_site', ['site' => trim($shell['site'])]) : __('larena-search::public.title') }}</title>
     @if(is_string($shell['favicon'] ?? null))<link rel="icon" href="{{ $shell['favicon'] }}">@endif
     @if(($shell['assets'] ?? null) instanceof \Illuminate\Contracts\Support\Htmlable)
     {{ $shell['assets'] }}

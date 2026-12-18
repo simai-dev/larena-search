@@ -57,7 +57,12 @@ try {
         /** @param array<string, mixed> $replace */
         public function get(string $key, array $replace = [], ?string $locale = null): string
         {
-            return $this->lang['ru'][substr($key, strlen('larena-search::public.'))] ?? $key;
+            $line = $this->lang['ru'][substr($key, strlen('larena-search::public.'))] ?? $key;
+            foreach ($replace as $name => $value) {
+                $line = str_replace(':' . $name, (string) $value, $line);
+            }
+
+            return $line;
         }
     });
     $container->instance('url', new class {
@@ -104,6 +109,13 @@ try {
     public_search_render_assert(str_contains($withAssets, '<link rel="stylesheet" href="/larena/assets/sf/b/core.css">') && str_contains($withAssets, '<link rel="stylesheet" href="/larena/assets/sf/b/ui/component/menu/css/menu.min.css">') && str_contains($withAssets, '<script defer src="/larena/assets/sf/b/core.js"></script>'), 'The page loads every sheet and script the site\'s pages load.');
     public_search_render_assert(!str_contains($withAssets, 'data-larena-asset-key="simai.framework.core.css"'), 'With the site\'s assets the page does not load its own runtime a second time.');
     public_search_render_assert(str_contains($withAssets, '<header data-test-header><nav>Меню сайта</nav></header>'), 'The site\'s header stands above the results.');
+
+    // The tab names the site (T-044): «Поиск — Docara», never the product's name for a site called otherwise.
+    public_search_render_assert(str_contains($alone, '<title>Поиск</title>') && !str_contains($alone, 'Larena</title>'), 'Without a site name the tab reads «Поиск» alone.');
+    $named = $views->make('larena-search::public.search', [...$data, 'main' => $main, 'shell' => ['view' => 'test-shell::site', 'areas' => [], 'favicon' => null, 'site' => 'Docara']])->render();
+    public_search_render_assert(str_contains($named, '<title>Поиск — Docara</title>'), 'The tab reads «Поиск — <site name>».');
+    $blank = $views->make('larena-search::public.search', [...$data, 'main' => $main, 'shell' => ['view' => 'test-shell::site', 'areas' => [], 'favicon' => null, 'site' => '  ']])->render();
+    public_search_render_assert(str_contains($blank, '<title>Поиск</title>'), 'A blank site name is no name.');
 } finally {
     (new Filesystem())->deleteDirectory($work);
     Container::setInstance(null);
