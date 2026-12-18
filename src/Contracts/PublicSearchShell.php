@@ -16,12 +16,13 @@ use Illuminate\Http\Request;
  * `assets` is what the site's pages load, as the markup of their head (the Framework's boot settings, its sheets and its
  * scripts; HtmlString): given, the page puts it in its head instead of its own SIMAI Framework runtime
  * (PublicSearchAssets), so the areas look as they do on the site's pages; without it the page loads its own, whose
- * loader brings what the areas draw with.
+ * loader brings what the areas draw with. `site` is the site's name: the page's tab reads «Поиск — <site>»; without it
+ * only «Поиск» (no product name stands for a site that is not called so).
  */
 interface PublicSearchShell
 {
     /**
-     * @return array{view: string, areas: array<string, \Stringable|string>, favicon?: string|null, assets?: \Illuminate\Contracts\Support\Htmlable|null}|null
+     * @return array{view: string, areas: array<string, \Stringable|string>, favicon?: string|null, assets?: \Illuminate\Contracts\Support\Htmlable|null, site?: string|null}|null
      */
     public function around(Request $request, string $locale): ?array;
 }
