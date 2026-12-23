@@ -95,7 +95,7 @@ try {
     public_search_render_assert(str_contains($alone, 'Первая <mark>статья</mark> закрытой документации.'), 'The excerpt is the page\'s text with the query marked.');
     public_search_render_assert(!str_contains($alone, 'closed-docs</') && substr_count($alone, 'Закрытая док') === 2, 'The documentation is named by its title, in the filter and on the hit, never by its key.');
     public_search_render_assert(preg_match('#<h3[^>]*><a href="/closed-docs/article">Закрытая статья</a></h3>\s*<p[^>]*><span class="sr-only">Документация: </span>Закрытая док</p>\s*<p[^>]*>Первая#u', $alone) === 1, 'A hit reads «title · documentation · excerpt».');
-    public_search_render_assert(str_contains($alone, '<main class="container p-y-2">') && str_contains($alone, 'data-larena-asset-key="simai.framework.core.css"'), 'Alone, the page stands in a Framework container with its runtime.');
+    public_search_render_assert(str_contains($alone, '<main class="container p-y-2 m-inline-auto">') && str_contains($alone, 'data-larena-asset-key="simai.framework.core.css"'), 'Alone, the page stands in a Framework container with its runtime.');
 
     $inShell = $views->make('larena-search::public.search', [...$data, 'main' => $main, 'shell' => ['view' => 'test-shell::site', 'areas' => ['header' => new HtmlString('<nav>Меню сайта</nav>')], 'favicon' => '/favicon.svg']])->render();
     public_search_render_assert(str_contains($inShell, '<header data-test-header><nav>Меню сайта</nav></header><main data-test-main>'), 'In the site\'s template the results stand under its header and menu.');
