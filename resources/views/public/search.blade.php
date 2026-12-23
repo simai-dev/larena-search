@@ -21,11 +21,11 @@
 </head>
 <body class="sf-theme-system">
 @if(is_array($shell ?? null))
-<div class="container p-y-2">
+<div class="container p-y-2 m-inline-auto">
     @include($shell['view'], ['areas' => $shell['areas'] ?? [], 'documentation' => null, 'main' => $main])
 </div>
 @else
-<main class="container p-y-2">
+<main class="container p-y-2 m-inline-auto">
     {{ $main }}
 </main>
 @endif
