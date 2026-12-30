@@ -57,7 +57,18 @@ try {
     search_fixture_assert($find('100%') === ['sku'] && $find('%') === [] && $find('%%') === [] && $find('!!') === [], 'Punctuation alone finds nothing; wildcards are never wildcards.');
     search_fixture_assert($find('snake_c') === ['sku'] && $find('_case') === [] && $find('__') === [], 'An underscore is a word character, matched literally.');
     search_fixture_assert($find('руковод') === ['ru'] && $find('установке') === ['ru'] && $find('ЁЛКА') === ['ru'] && $find('ель') === ['ru'], 'Cyrillic words match by prefix, case-insensitively.');
-    search_fixture_assert($find('елка') === [], 'ё and е are different letters for matching (as in Storage).');
+    $write('yo-one', 'Пчёлка', 'улей');
+    $write('yo-none', 'Пчелка', 'улей');
+    $write('yo-two', "ПЧЕ\u{0308}ЛКА", 'улей');
+    foreach (['пчелка', 'ПЧЁЛКА', "пче\u{0308}л", 'улей пчел'] as $asked) {
+        $found = $find($asked);
+        sort($found);
+        search_fixture_assert($found === ['yo-none', 'yo-one', 'yo-two'], 'ё, in either writing, and е are one letter for matching (as in Storage): ' . $asked);
+    }
+    search_fixture_assert($find('елка') === ['ru'], 'A term with е finds ё at the start of a word only.');
+    $kept = $connection->table('larena_search_document_texts as t')->join('larena_search_documents as d', 'd.id', '=', 't.document_id')
+        ->where('d.source_ref', 'yo-one')->value('t.search_text');
+    search_fixture_assert($kept === ' пчёлка ' . SearchText::FIELD_SEPARATOR . ' улей', 'The stored text keeps ё.');
     search_fixture_assert($find('déj') === ['cafe'] && $find('creme') === [], 'Accented letters are letters; no accent folding.');
 
     // Visibility is exactly the query's scopes, provider and locale.

@@ -10,6 +10,8 @@ namespace Larena\Search\Persistence;
  *
  * - a word is a run of letters, combining marks, digits and underscores; text is
  *   lowercased as mb_strtolower does;
+ * - «ё», one character or «е» with a diaeresis, is found by «е» and finds it: the
+ *   terms and the text are compared folded; the stored text keeps its letters;
  * - the search text of a document is the words of its title and the words of its
  *   searchable text, each field a run of words separated by single spaces, the
  *   two fields separated by the unit separator (so nothing matches across them),
@@ -20,7 +22,8 @@ namespace Larena\Search\Persistence;
  *   and "chairs", not "armchair"; `oak ch` finds "Oak Chair". Terms match in any
  *   order and in either field. A query of punctuation alone finds nothing.
  *
- * In SQL a term is `search_text LIKE '% <words>%'` (binary on MySQL, so exact). On
+ * In SQL a term is `search_text LIKE '% <words>%'` (folded, and binary on MySQL, so
+ * exact; the FULLTEXT index's collation tells «ё» from «е» no more than that). On
  * MySQL the FULLTEXT index (InnoDB's default parser, which splits the stored text
  * at the same places, built with the stopword list off) finds the candidates
  * first, with `+word*` for the longest word of the query that has at least
@@ -39,6 +42,9 @@ final class SearchText
     // (access_scope, locale, title_key, id) stays under InnoDB's key size.
     public const TITLE_KEY_LENGTH = 191;
     public const ESCAPE = '!';
+
+    /** «ё» as one character and as «е» with a combining diaeresis. */
+    private const YO = ["\u{0451}", "\u{0435}\u{0308}"];
 
     private const WORD = '[\p{L}\p{M}\p{N}_]+';
 
@@ -70,7 +76,7 @@ final class SearchText
         return mb_substr($key, 0, self::TITLE_KEY_LENGTH, 'UTF-8');
     }
 
-    /** @return list<string> The lowercased words of a text. */
+    /** @return list<string> The lowercased words of a text, «ё» as it is. */
     public static function words(string $value): array
     {
         if (preg_match_all('/' . self::WORD . '/u', self::lower($value), $matches) === false) {
@@ -96,7 +102,7 @@ final class SearchText
         foreach ($parts as $part) {
             $words = self::words($part);
             if ($words !== []) {
-                $terms[implode(' ', $words)] = true;
+                $terms[self::folded(implode(' ', $words))] = true;
             }
         }
 
@@ -134,7 +140,7 @@ final class SearchText
     }
 
     /**
-     * The same match in PHP: every term at the start of a word of the search text.
+     * The same match in PHP: every term (as terms() gives them) at the start of a word of the search text.
      *
      * @param list<string> $terms
      */
@@ -143,6 +149,7 @@ final class SearchText
         if ($terms === []) {
             return false;
         }
+        $text = self::folded($text);
         foreach ($terms as $term) {
             if (!str_contains($text, ' ' . $term)) {
                 return false;
@@ -150,6 +157,22 @@ final class SearchText
         }
 
         return true;
+    }
+
+    /** A lowercased text with «ё» read as «е». */
+    public static function folded(string $lowercased): string
+    {
+        return str_replace(self::YO, 'е', $lowercased);
+    }
+
+    /**
+     * folded() of a lowercased expression, in MySQL and SQLite alike, for a comparison with a folded pattern: one without
+     * «е» meets no «ё», and its rows are spared the work.
+     */
+    public static function sqlFolded(string $sql, string $pattern): string
+    {
+        return !str_contains($pattern, 'е') ? $sql
+            : array_reduce(self::YO, static fn (string $sql, string $yo): string => 'REPLACE(' . $sql . ", '" . $yo . "', 'е')", $sql);
     }
 
     private static function lower(string $value): string

@@ -4,6 +4,7 @@ All notable package changes are recorded here. The package does not currently pu
 
 ## Unreleased
 
+- The search does not tell «ё» from «е», in either writing of «ё»: «пчелка» finds «Пчёлка» and back, by the same rule as Storage's lists. The stored text is not changed and nothing is reindexed. Tests: `DatabaseSearchSemanticsTest`, `SearchMySqlIndexTest`.
 - The search page stands in the middle of a window wider than its container (`m-inline-auto` of the Framework), as the site's pages do (pair of Root `claude/public-pages`).
 - The search page's tab names the site it is on (T-044): «Поиск — <site>» / «Search — <site>», from the new optional `site` key of `Contracts\PublicSearchShell::around()` (the site's name the application gives); without it the tab reads «Поиск» / «Search» alone, no longer «Поиск — Larena» on a site called otherwise. Lang: `title` is the bare word, `title_site` added. No migration.
 - The site's search page looks like the site's pages (show В1, R3): `Contracts\PublicSearchShell::around()` may answer `assets`, the markup the site's pages put in their head (the Framework's boot settings, its sheets and scripts; an `Htmlable`); `/search` in the site's template then loads that instead of its own runtime, so the header, its menu and the reader's «Войти» are styled as on the site. The request's `area` is the documentation the search is in: the application may answer that documentation's template. Without `assets` nothing changes. No migration.
