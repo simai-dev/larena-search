@@ -116,6 +116,21 @@ try {
     // Stopwords are off: "the" and "about" are words like any other.
     search_fixture_assert($index->queryPage(search_fixture_query(['term' => 'about the'], 20))->hits !== [], 'Default stopwords must stay searchable.');
 
+    // ё, in either writing, and е find each other, through the FULLTEXT index and row by row alike.
+    foreach (['Пчёлка', 'Пчелка', "ПЧЕ\u{0308}ЛКА"] as $number => $title) {
+        $index->upsert(new Larena\Search\Contracts\SearchProjection('docara.pages', 'yo:' . $number, 1, $title, '/docs/yo-' . $number, '', 'ru', 'public', 'улей'));
+    }
+    foreach (['пчелка' => true, 'ПЧЁЛКА' => true, "пче\u{0308}л" => true, 'пч' => false] as $asked => $indexed) {
+        $page = null;
+        $sql = implode("\n", search_mysql_sql($connection, static function () use ($index, $asked, &$page): void {
+            $page = $index->queryPage(search_fixture_query(['term' => $asked], 20));
+        }));
+        $found = array_map(static fn ($hit): string => $hit->sourceRef, $page->hits);
+        sort($found);
+        search_fixture_assert($found === ['yo:0', 'yo:1', 'yo:2'], 'ё and е are one letter for matching on MySQL: ' . $asked . ' found ' . implode(',', $found));
+        search_fixture_assert(str_contains($sql, 'MATCH(') === $indexed, 'The way of answering changed for ' . $asked);
+    }
+
     // Rollback and reapply of the migration on filled MySQL tables: the backfill.
     $before = array_map(static fn (array $spec): array => search_fixture_walk($index, $spec, 50, true), search_fixture_queries());
     $migration = search_mysql_migration(SEARCH_MYSQL_MIGRATIONS[4]);

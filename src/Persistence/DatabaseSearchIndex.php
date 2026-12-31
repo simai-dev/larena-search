@@ -359,9 +359,9 @@ final readonly class DatabaseSearchIndex
     /** @param list<string> $patterns */
     private function checkTerms(Builder $builder, array $patterns): void
     {
-        $like = 't.search_text' . ($this->mysql() ? ' COLLATE utf8mb4_bin' : '') . " LIKE ? ESCAPE '" . SearchText::ESCAPE . "'";
+        $like = ($this->mysql() ? ' COLLATE utf8mb4_bin' : '') . " LIKE ? ESCAPE '" . SearchText::ESCAPE . "'";
         foreach ($patterns as $pattern) {
-            $builder->whereRaw($like, [$pattern]);
+            $builder->whereRaw(SearchText::sqlFolded('t.search_text', $pattern) . $like, [$pattern]);
         }
     }
 
